@@ -1,0 +1,13 @@
+[project]
+name = "document-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "kosh-common[db]",
+    "minio>=7.2.20",
+    "python-multipart>=0.0.34",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[tool.uv.sources]
+kosh-common = { workspace = true }

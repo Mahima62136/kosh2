@@ -1,0 +1,13 @@
+﻿# Python virtual environments (local only, rebuilt with uv)
+.venv/
+.venv_blocked/
+test-venv/
+**/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Secrets and local data
+.env
+# Frontend
+node_modules/
+dist/

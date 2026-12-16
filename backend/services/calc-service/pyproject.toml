@@ -1,0 +1,14 @@
+[project]
+name = "calc-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "kosh-common[db]",
+    "numpy-financial>=1.0.0",
+    "pandas>=3.1.2",
+    "pyxirr>=0.10.8",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[tool.uv.sources]
+kosh-common = { workspace = true }

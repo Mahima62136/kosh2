@@ -1,0 +1,39 @@
+[project]
+name = "kosh-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv.workspace]
+members = [
+    "libs/kosh-common",
+    "services/auth-service",
+    "services/pii-service",
+    "services/audit-service",
+    "services/document-service",
+    "services/profile-service",
+    "services/retrieval-service",
+    "services/calc-service",
+    "services/market-data-service",
+    "services/agent-service",
+    "services/monitoring-service",
+    "services/report-service",
+    "services/ingestion-worker",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+    "schemathesis>=4.36.2",
+    "testcontainers[minio,postgres,rabbitmq,redis]>=4.15.0",
+]
+e2e = [
+    "pytest-playwright>=0.10.0",
+]
+eval = [
+    "ragas>=0.4.4",
+]

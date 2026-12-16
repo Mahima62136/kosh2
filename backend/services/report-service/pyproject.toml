@@ -1,0 +1,14 @@
+[project]
+name = "report-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "jinja2>=3.1.6",
+    "kosh-common",
+    "minio>=7.2.20",
+    "uvicorn[standard]>=0.57.0",
+    "weasyprint>=70.0",
+]
+
+[tool.uv.sources]
+kosh-common = { workspace = true }

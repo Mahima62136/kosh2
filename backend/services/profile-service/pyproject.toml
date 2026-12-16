@@ -1,0 +1,12 @@
+[project]
+name = "profile-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "kosh-common[db]",
+    "redis>=8.2.1",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[tool.uv.sources]
+kosh-common = { workspace = true }

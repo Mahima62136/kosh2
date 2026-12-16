@@ -1,0 +1,37 @@
+[project]
+name = "kosh-common"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Mahima6213", email = "mahima.soni@appzlogic.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "casbin>=1.43.0",
+    "fastapi>=0.168.1",
+    "faststream[rabbit]>=0.7.9",
+    "httpx>=0.29.0",
+    "opentelemetry-exporter-otlp>=1.46.1",
+    "opentelemetry-instrumentation-fastapi>=0.67b1",
+    "opentelemetry-instrumentation-httpx>=0.67b1",
+    "opentelemetry-sdk>=1.46.1",
+    "prometheus-fastapi-instrumentator>=8.1.1",
+    "purgatory>=3.0.2",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
+    "tenacity>=9.2.1",
+]
+
+[project.optional-dependencies]
+db = [
+    "alembic>=1.20.1",
+    "opentelemetry-instrumentation-sqlalchemy>=0.67b1",
+    "psycopg[binary,pool]>=3.3.10",
+    "sqlalchemy>=2.0,<2.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
