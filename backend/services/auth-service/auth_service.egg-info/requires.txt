@@ -1,4 +1,0 @@
-casbin-sqlalchemy-adapter>=1.4.0
-fastapi-users[sqlalchemy]>=15.0.5
-kosh-common[db]
-uvicorn[standard]>=0.57.0

@@ -11,3 +11,6 @@ __pycache__/
 # Frontend
 node_modules/
 dist/
+
+# Build metadata from editable installs
+*.egg-info/
