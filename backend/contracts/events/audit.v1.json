@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kosh/events/audit.v1.json",
+  "title": "audit.* (v1)",
+  "description": "One schema for every audit event: audit.access (data read or changed), audit.agent_run (an AI agent ran), audit.admin_action (admin change). Published by every service; stored append-only by audit-service. No PII: only ids, action names and counts.",
+  "type": "object",
+  "required": ["actor_id", "actor_role", "action", "resource_type", "resource_id", "outcome"],
+  "additionalProperties": false,
+  "properties": {
+    "actor_id": { "type": "string" },
+    "actor_role": { "type": "string", "enum": ["admin", "advisor", "service"], "description": "The two user roles (admin, advisor). service = background jobs using short-lived service tokens." },
+    "action": { "type": "string", "enum": ["read", "create", "update", "delete", "grant", "revoke", "agent_run", "login", "logout"] },
+    "resource_type": { "type": "string", "examples": ["document", "profile", "goal", "conversation", "access_grant", "user"] },
+    "resource_id": { "type": "string" },
+    "owner_id": { "type": ["string", "null"], "description": "Whose data was touched. Needed to show an admin who viewed a user's data." },
+    "outcome": { "type": "string", "enum": ["allowed", "denied", "failed"] },
+    "reason": { "type": ["string", "null"], "maxLength": 300, "description": "Required for admin access to user data (the grant reason)." },
+    "agent": { "type": ["string", "null"], "description": "Agent name for audit.agent_run." }
+  }
+}

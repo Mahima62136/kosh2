@@ -1,0 +1,19 @@
+# Static config. Only Traefik is published to the host; services sit on the internal network.
+entryPoints:
+  web:
+    address: ":80"
+
+providers:
+  docker:
+    exposedByDefault: false
+    network: kosh-backend   # the Docker network name (see docker-compose.yml)
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+api:
+  dashboard: true
+  insecure: true   # dev only: dashboard on :8080. Turn off before any shared deployment.
+
+log:
+  level: INFO
