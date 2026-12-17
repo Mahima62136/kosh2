@@ -1,0 +1,2 @@
+kosh-common[db]
+uvicorn[standard]>=0.57.0

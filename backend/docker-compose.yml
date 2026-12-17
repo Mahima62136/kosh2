@@ -1,0 +1,116 @@
+﻿# Local infrastructure for Kosh backend. Start with:  docker compose up -d
+# Services are added here as they are built (Phase 1 pilot, then Phase 2 onward).
+name: kosh-backend
+
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: kosh
+      POSTGRES_PASSWORD: kosh_dev_only
+      POSTGRES_DB: kosh
+      KOSH_DB_PASSWORD: kosh_dev_only
+    ports: ["5433:5432"]   # 5433: host port 5432 belongs to the old Kosh stack
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kosh -d kosh"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [kosh]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6380:6379"]
+    networks: [kosh]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      # Dev user for in-network clients. The default guest user is refused from other containers.
+      RABBITMQ_DEFAULT_USER: kosh
+      RABBITMQ_DEFAULT_PASS: kosh_dev_only
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    networks: [kosh]
+
+  minio:
+    # Bitnami legacy build, as used in the old stack: the official minio/minio image was not pullable here.
+    image: docker.io/bitnamilegacy/minio:2024.6.4-debian-12-r0
+    environment:
+      MINIO_ROOT_USER: kosh_minio
+      MINIO_ROOT_PASSWORD: kosh_minio_dev_only
+    ports: ["9010:9000", "9011:9001"]
+    volumes:
+      - miniodata:/bitnami/minio/data
+    networks: [kosh]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["16686:16686", "4318:4318"]   # UI, OTLP over HTTP
+    networks: [kosh]
+
+  traefik:
+    image: traefik:v3.6
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports: ["8081:80", "8082:8080"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/traefik:/etc/traefik:ro
+    networks: [kosh]
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+      args: {SERVICE: auth-service}
+    env_file: .env                     # JWT keys and RABBITMQ_URL, from backend/.env (not committed)
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgresql+psycopg://auth_svc:kosh_dev_only@postgres:5432/auth_db
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.auth.rule=PathPrefix(`/api/v1/auth`) || PathPrefix(`/api/v1/grants`) || Path(`/.well-known/jwks.json`)
+      - traefik.http.services.auth.loadbalancer.server.port=8000
+    networks: [kosh]
+
+  audit-service:
+    build:
+      context: .
+      dockerfile: services/audit-service/Dockerfile
+      args: {SERVICE: audit-service}
+    env_file: .env
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgresql+psycopg://audit_svc:kosh_dev_only@postgres:5432/audit_db
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.audit.rule=PathPrefix(`/api/v1/audit`)
+      - traefik.http.routers.audit.middlewares=kosh-auth@file
+      - traefik.http.services.audit.loadbalancer.server.port=8000
+    networks: [kosh]
+
+networks:
+  kosh:
+    name: kosh-backend
+
+volumes:
+  pgdata:
+  miniodata:

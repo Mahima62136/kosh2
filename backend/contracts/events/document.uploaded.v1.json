@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kosh/events/document.uploaded.v1.json",
+  "title": "document.uploaded (v1)",
+  "description": "Published by document-service after a file is stored in object storage. Consumed by ingestion-worker.",
+  "type": "object",
+  "required": ["document_id", "owner_id", "scope", "storage_key", "filename", "content_type", "size_bytes", "sha256"],
+  "additionalProperties": false,
+  "properties": {
+    "document_id": { "type": "string", "format": "uuid" },
+    "owner_id": { "type": "string", "description": "User who owns the document. Used for row-level and retrieval filtering; never a name or email." },
+    "scope": { "type": "string", "enum": ["user", "reference"], "description": "user = personal document; reference = admin-approved reference material. The two are indexed separately." },
+    "storage_key": { "type": "string", "description": "Object key in MinIO, under the owner's prefix." },
+    "filename": { "type": "string", "maxLength": 255 },
+    "content_type": { "type": "string" },
+    "size_bytes": { "type": "integer", "minimum": 1 },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

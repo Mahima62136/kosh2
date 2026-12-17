@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "kosh/events/envelope.v1.json",
+  "title": "Event envelope",
+  "description": "Every event on the bus has this outer shape. The payload is validated against the schema named by event_type.",
+  "type": "object",
+  "required": ["event_id", "event_type", "schema_version", "occurred_at", "producer", "payload"],
+  "additionalProperties": false,
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid", "description": "Unique per event. Consumers use it to ignore duplicates (delivery is at-least-once)." },
+    "event_type": { "type": "string", "pattern": "^[a-z]+(\\.[a-z_]+)+$", "examples": ["document.uploaded", "audit.access"] },
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "producer": { "type": "string", "description": "Name of the service that published the event, e.g. document-service." },
+    "trace_id": { "type": "string", "description": "OpenTelemetry trace id, so one request can be followed across services." },
+    "payload": { "type": "object" }
+  }
+}

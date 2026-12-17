@@ -1,0 +1,10 @@
+# Casbin rules: p, role, resource, action. Change these rows to change what a role may do.
+p, admin, settings, write
+p, admin, reference_documents, write
+p, admin, platform_logs, read
+p, admin, grant_requests, create
+p, admin, grant_requests, read
+p, advisor, own_data, read
+p, advisor, own_data, write
+p, advisor, grant_decisions, decide
+p, advisor, grant_decisions, read
