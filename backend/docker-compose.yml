@@ -68,6 +68,22 @@ services:
       - ./deploy/traefik:/etc/traefik:ro
     networks: [kosh]
 
+  ingestion-worker:
+    build:
+      context: .
+      dockerfile: services/ingestion-worker/Dockerfile
+      args: {SERVICE: ingestion-worker}
+    env_file: .env                     # RABBITMQ_URL from backend/.env
+    environment:
+      APP_ENV: dev
+      MINIO_ENDPOINT: minio:9000       # inside the network; the host port is 9010
+      MINIO_BUCKET: kosh-documents
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      minio: {condition: service_started}
+    restart: unless-stopped
+    networks: [kosh]
+
   auth-service:
     build:
       context: .
