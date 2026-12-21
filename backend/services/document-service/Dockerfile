@@ -20,4 +20,4 @@ USER 10001
 EXPOSE 8000
 # The service code lives under services/document-service; run from there so "app" imports resolve.
 WORKDIR /app/services/document-service
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.asgi:app", "--host", "0.0.0.0", "--port", "8000"]
