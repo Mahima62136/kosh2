@@ -49,7 +49,7 @@ def test_upload_stores_the_file_and_its_metadata(client, ananya, storage):
 def test_upload_writes_a_document_uploaded_event_in_the_same_save(client, app, ananya):
     body = upload(client, ananya).json()
     with app.state.session_factory() as session:
-        row = session.scalars(select(DocumentOutbox)).one()
+        row = session.scalars(select(DocumentOutbox).where(DocumentOutbox.topic == "document.uploaded")).one()
     assert row.topic == "document.uploaded"
     payload = row.body["payload"]
     assert payload["document_id"] == body["id"]

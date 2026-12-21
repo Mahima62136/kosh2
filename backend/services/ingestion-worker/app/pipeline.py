@@ -1,23 +1,25 @@
-"""Handles one document.uploaded event: check it, fetch the file, check its hash, extract text, chunk it.
-Returns chunks only. Nothing is stored yet; storage and embedding come in the next slice."""
+"""Handles one document.uploaded event: check it, fetch the file, check its hash, extract text, chunk it, and read
+statement records. Chunks are not stored yet; embedding and search belong to retrieval-service."""
 
 import hashlib
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID
+from uuid import NAMESPACE_OID, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from kosh_common.events import EventEnvelope
 
 from app.chunk import chunk_text
+from app.errors import IntegrityError
 from app.extract import extract_text
+from app.parse import Records, parse_statement
 
 UPLOADED = "document.uploaded"
-
-
-class IntegrityError(ValueError):
-    """The stored bytes do not match the sha256 in the event. The file is not processed."""
+PARSED = "document.parsed"
+PRODUCER = "ingestion-worker"
 
 
 class DocumentUploaded(BaseModel):
@@ -35,7 +37,14 @@ class DocumentUploaded(BaseModel):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
-def process_document(envelope_raw: dict, fetch: Callable[[str], bytes], chunk_chars: int, overlap: int) -> list[str]:
+@dataclass
+class Processed:
+    document: DocumentUploaded
+    chunks: list[str]
+    records: Records | None
+
+
+def process_document(envelope_raw: dict, fetch: Callable[[str], bytes], chunk_chars: int, overlap: int) -> Processed:
     envelope = EventEnvelope.model_validate(envelope_raw)
     if envelope.event_type != UPLOADED:
         raise ValueError(f"not a {UPLOADED} event: {envelope.event_type}")
@@ -44,4 +53,25 @@ def process_document(envelope_raw: dict, fetch: Callable[[str], bytes], chunk_ch
     if len(data) != doc.size_bytes or hashlib.sha256(data).hexdigest() != doc.sha256:
         raise IntegrityError("stored file does not match the uploaded checksum")
     text = extract_text(doc.content_type, data)
-    return chunk_text(text, size=chunk_chars, overlap=overlap)
+    return Processed(
+        document=doc,
+        chunks=chunk_text(text, size=chunk_chars, overlap=overlap),
+        records=parse_statement(text),
+    )
+
+
+def parsed_event(processed: Processed) -> EventEnvelope | None:
+    """The document.parsed event for a recognised statement, or None. The event id is derived from the document
+    and its checksum, so a redelivered message produces the same id and consumers can drop the duplicate."""
+    if processed.records is None:
+        return None
+    doc = processed.document
+    payload = {"document_id": str(doc.document_id), "owner_id": doc.owner_id, **processed.records.to_payload()}
+    return EventEnvelope(
+        event_id=uuid5(NAMESPACE_OID, f"{PARSED}:{doc.document_id}:{doc.sha256}"),
+        event_type=PARSED,
+        schema_version=1,
+        occurred_at=datetime.now(UTC),
+        producer=PRODUCER,
+        payload=payload,
+    )
