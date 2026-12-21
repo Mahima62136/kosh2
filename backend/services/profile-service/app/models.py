@@ -67,5 +67,14 @@ class Loan(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ProcessedEvent(Base):
+    """Event ids already applied. A redelivered document.parsed is skipped by looking its id up here."""
+
+    __tablename__ = "processed_events"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class ProfileOutbox(OutboxMixin, Base):
     __tablename__ = "outbox"
