@@ -107,6 +107,26 @@ services:
     restart: unless-stopped
     networks: [kosh]
 
+  profile-service:
+    build:
+      context: .
+      dockerfile: services/profile-service/Dockerfile
+      args: {SERVICE: profile-service}
+    env_file: .env                     # JWT public key and RABBITMQ_URL, from backend/.env
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgresql+psycopg://profile_svc:kosh_dev_only@postgres:5432/profile_db
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.profile.rule=PathPrefix(`/api/v1/profile`)
+      - traefik.http.routers.profile.middlewares=kosh-auth@file
+      - traefik.http.services.profile.loadbalancer.server.port=8000
+    networks: [kosh]
+
   auth-service:
     build:
       context: .

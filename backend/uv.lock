@@ -4549,14 +4549,12 @@ version = "0.1.0"
 source = { virtual = "services/profile-service" }
 dependencies = [
     { name = "kosh-common", extra = ["db"] },
-    { name = "redis" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "kosh-common", extras = ["db"], editable = "libs/kosh-common" },
-    { name = "redis", specifier = ">=8.2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.57.0" },
 ]
 
