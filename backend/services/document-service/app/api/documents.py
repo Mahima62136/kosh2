@@ -1,4 +1,8 @@
-"""Document routes. Personal files belong to their owner. Reference files are added by admins and read by everyone."""
+"""Document routes. Personal files belong to their owner. Reference files are added by admins and read by everyone.
+
+Every upload, read, list and delete writes an audit event to the outbox in the same transaction as the action.
+Refusals are audited as "denied". A request for an id that does not exist is not audited, because there is no
+owner to record it against."""
 
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -6,9 +10,10 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from kosh_common.auth import Principal, Role, TokenError, verify_token
-from kosh_common.events import EventEnvelope
+from kosh_common.events import AuditPayload, EventEnvelope, audit_envelope
 from kosh_common.outbox import enqueue
 
 from app.files import ALLOWED_TYPES, clean_filename, extension_of, sha256_of, storage_key
@@ -16,6 +21,7 @@ from app.models import Document, DocumentOutbox
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 SCOPES = ("user", "reference")
+PRODUCER = "document-service"
 
 
 class DocumentOut(BaseModel):
@@ -57,13 +63,20 @@ def _can_delete(doc: Document, principal: Principal) -> bool:
     return doc.owner_id == principal.user_id
 
 
-def _find(request: Request, principal: Principal, document_id: UUID) -> Document:
+def _audit(session: Session, principal: Principal, action: str, resource_id: str, owner_id: str | None, outcome: str) -> None:
+    """Queues an audit event in the caller's transaction. Holds ids and outcomes only, never file names or content."""
+    payload = AuditPayload(
+        actor_id=principal.user_id, actor_role=principal.role.value, action=action,
+        resource_type="document", resource_id=resource_id, owner_id=owner_id, outcome=outcome,
+    )
+    envelope = audit_envelope(PRODUCER, "audit.access", uuid4(), datetime.now(UTC), payload)
+    enqueue(session, DocumentOutbox, envelope)
+
+
+def _refuse(request: Request, principal: Principal, action: str, resource_id: str, owner_id: str | None) -> None:
     with request.app.state.session_factory() as session:
-        doc = session.get(Document, document_id)
-        if doc is None or not _can_read(doc, principal):
-            # Same answer for "missing" and "not yours", so ids cannot be probed.
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
-        return _out(doc)
+        _audit(session, principal, action, resource_id, owner_id, "denied")
+        session.commit()
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
@@ -77,6 +90,7 @@ def upload(
     if scope not in SCOPES:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "scope must be 'user' or 'reference'")
     if scope == "reference" and principal.role is not Role.ADMIN:
+        _refuse(request, principal, "create", "new", None)
         raise HTTPException(status.HTTP_403_FORBIDDEN, "only admins add reference documents")
 
     filename = clean_filename(file.filename)
@@ -119,7 +133,7 @@ def upload(
         event_type="document.uploaded",
         schema_version=1,
         occurred_at=datetime.now(UTC),
-        producer="document-service",
+        producer=PRODUCER,
         payload={
             "document_id": str(document_id),
             "owner_id": principal.user_id,
@@ -135,6 +149,7 @@ def upload(
         with session_factory() as session:
             session.add(doc)
             enqueue(session, DocumentOutbox, envelope)
+            _audit(session, principal, "create", str(document_id), principal.user_id if scope == "user" else None, "allowed")
             session.commit()
     except Exception:
         # The row did not save, so the stored object would be an orphan. Remove it.
@@ -155,23 +170,43 @@ def list_documents(
         if scope == "user":
             query = query.where(Document.owner_id == principal.user_id)
         rows = session.scalars(query.order_by(Document.created_at.desc()).limit(limit)).all()
+        _audit(session, principal, "read", f"list:{scope}", principal.user_id if scope == "user" else None, "allowed")
+        session.commit()
         return [_out(row) for row in rows]
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
 def get_document(document_id: UUID, request: Request, principal: Principal = Depends(get_principal)) -> DocumentOut:
-    return _find(request, principal, document_id)
+    with request.app.state.session_factory() as session:
+        doc = session.get(Document, document_id)
+        if doc is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+        if not _can_read(doc, principal):
+            _audit(session, principal, "read", str(document_id), doc.owner_id, "denied")
+            session.commit()
+            # Same answer as "missing", so ids cannot be probed.
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+        _audit(session, principal, "read", str(document_id), doc.owner_id, "allowed")
+        session.commit()
+        return _out(doc)
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(document_id: UUID, request: Request, principal: Principal = Depends(get_principal)) -> None:
     with request.app.state.session_factory() as session:
         doc = session.get(Document, document_id)
-        if doc is None or not _can_read(doc, principal):
+        if doc is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+        if not _can_read(doc, principal):
+            _audit(session, principal, "delete", str(document_id), doc.owner_id, "denied")
+            session.commit()
             raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
         if not _can_delete(doc, principal):
+            _audit(session, principal, "delete", str(document_id), doc.owner_id, "denied")
+            session.commit()
             raise HTTPException(status.HTTP_403_FORBIDDEN, "you cannot delete this document")
         key = doc.storage_key
+        _audit(session, principal, "delete", str(document_id), doc.owner_id, "allowed")
         session.delete(doc)
         session.commit()
     request.app.state.storage.delete(key)

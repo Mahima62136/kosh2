@@ -11,6 +11,9 @@ COPY . .
 RUN uv sync --package ${SERVICE} --frozen --no-dev --no-editable
 
 ENV PATH="/app/.venv/bin:$PATH"
+# Tesseract reads scanned PDF pages (OCR). Without it, scanned files are retried and then dead-lettered.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home appuser
 USER 10001
 WORKDIR /app/services/ingestion-worker

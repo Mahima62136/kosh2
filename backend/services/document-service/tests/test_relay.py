@@ -68,7 +68,7 @@ def test_event_waits_in_outbox_while_broker_is_down(tmp_path, keys, storage):
         assert upload(client, auth(keys, "7", "advisor")).status_code == 201
         time.sleep(1.5)  # relay has tried and failed at least once
         with app.state.session_factory() as session:
-            pending = session.scalars(select(DocumentOutbox).where(DocumentOutbox.published_at.is_(None))).all()
+            pending = session.scalars(select(DocumentOutbox).where(DocumentOutbox.published_at.is_(None), DocumentOutbox.topic == "document.uploaded")).all()
             assert len(pending) == 1
     assert broker.sent == []
 
